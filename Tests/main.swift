@@ -44,6 +44,15 @@ do { // ベンドで移調
     check(e.process(on(60)), [on(48)], "設定後の音")
 }
 
+do { // 軽い操作でも反応する
+    var e = TransposeEngine()
+    _ = e.process(mod(127))
+    for _ in 0..<3 { _ = e.process(bend(8192 + 1700)); _ = e.process(bend(8192 + 700)) }
+    check(e.transpose, 3, "2割倒して少し戻すだけで1回")
+    for v in [8300, 8000, 8500, 7700, 8192] { _ = e.process(bend(v)) }
+    check(e.transpose, 3, "真ん中付近の揺れは数えない")
+}
+
 do { // 設定中も鍵盤は鳴り、移調は変わらない
     var e = TransposeEngine()
     _ = e.process(mod(127))

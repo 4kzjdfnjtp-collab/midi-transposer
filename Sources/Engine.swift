@@ -10,8 +10,8 @@ struct TransposeEngine {
     static let modOff = 2
 
     /// ベンドがこの幅を超えたら「弾いた」とみなし、bendRest以内に戻るまで次は数えない。
-    static let bendFlick = 4096
-    static let bendRest = 1500
+    static let bendFlick = 1600
+    static let bendRest = 800
 
     private struct Key: Hashable {
         let channel: UInt8
