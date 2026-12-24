@@ -65,7 +65,7 @@ struct ContentView: View {
             }
             .controlSize(.large)
 
-            Text(midi.isSetting ? "設定中：ベンドか鍵盤で変更" : "演奏中：modを上げると設定")
+            Text(midi.isSetting ? "設定中：ベンドを上下に弾いて変更" : "演奏中：modを上げると設定")
                 .font(.callout.weight(.medium))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 7)

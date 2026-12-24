@@ -25,8 +25,6 @@ struct TransposeEngine {
     private var held: [Key: UInt8] = [:]
     /// 同じ音が複数の鍵盤から鳴っている数。
     private var sounding: [Key: Int] = [:]
-    /// 設定モード中にキー指定として使った鍵盤。離した信号もDAWに送らない。
-    private var controlKeys: Set<Key> = []
     /// 直前にDAWへ送ったベンド値(チャンネルごと)。
     private var sentBend: [UInt8: Int] = [:]
     private var bendArmed = true
@@ -36,12 +34,6 @@ struct TransposeEngine {
 
     mutating func setTranspose(_ value: Int) {
         transpose = max(-Self.limit, min(Self.limit, value))
-    }
-
-    /// C=0, C#=+1 … F#=+6, G=-5 … B=-1
-    static func offset(forNote note: UInt8) -> Int {
-        let pitchClass = Int(note) % 12
-        return pitchClass <= 6 ? pitchClass : pitchClass - 12
     }
 
     /// MIDIメッセージ1つを受け取り、DAWへ送るメッセージを返す。
@@ -76,7 +68,6 @@ struct TransposeEngine {
         }
         held.removeAll()
         sounding.removeAll()
-        controlKeys.removeAll()
         sentBend.removeAll()
         return out
     }
@@ -93,12 +84,6 @@ struct TransposeEngine {
 
     private mutating func noteOn(_ channel: UInt8, _ note: UInt8, _ velocity: UInt8) -> [[UInt8]] {
         let key = Key(channel: channel, note: note)
-        if isSetting {
-            controlKeys.insert(key)
-            setTranspose(Self.offset(forNote: note))
-            return []
-        }
-        controlKeys.remove(key)
         var out = held[key] != nil ? noteOff(channel, note, 0) : []
         let shifted = Int(note) + transpose
         guard (0...127).contains(shifted) else { return out }
@@ -111,20 +96,15 @@ struct TransposeEngine {
 
     private mutating func noteOff(_ channel: UInt8, _ note: UInt8, _ velocity: UInt8) -> [[UInt8]] {
         let key = Key(channel: channel, note: note)
-        // 設定モードに入る前から鳴っていた音は、ここで必ず止める。
-        if let outNote = held.removeValue(forKey: key) {
-            controlKeys.remove(key)
-            let outKey = Key(channel: channel, note: outNote)
-            let remaining = (sounding[outKey] ?? 1) - 1
-            if remaining > 0 {
-                sounding[outKey] = remaining
-                return []
-            }
-            sounding[outKey] = nil
-            return [[0x80 | channel, outNote, velocity]]
+        guard let outNote = held.removeValue(forKey: key) else { return [] }
+        let outKey = Key(channel: channel, note: outNote)
+        let remaining = (sounding[outKey] ?? 1) - 1
+        if remaining > 0 {
+            sounding[outKey] = remaining
+            return []
         }
-        controlKeys.remove(key)
-        return []
+        sounding[outKey] = nil
+        return [[0x80 | channel, outNote, velocity]]
     }
 
     private mutating func modWheel(_ value: Int) -> [[UInt8]] {

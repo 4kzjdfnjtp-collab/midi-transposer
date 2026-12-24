@@ -29,7 +29,7 @@ do {
     check(e.process([0xD0, 50]), [[0xD0, 50]], "アフタータッチは通す")
 }
 
-do { // 案1
+do { // ベンドで移調
     var e = TransposeEngine()
     check(e.process(mod(100)), [], "modは送らない")
     for v in [9000, 12000, 16383, 13000, 9000, 8192] { check(e.process(bend(v)), [], "設定中のベンドは送らない") }
@@ -44,16 +44,14 @@ do { // 案1
     check(e.process(on(60)), [on(48)], "設定後の音")
 }
 
-do { // 案2
-    let expected = [0, 1, 2, 3, 4, 5, 6, -5, -4, -3, -2, -1]
-    for (i, want) in expected.enumerated() {
-        var e = TransposeEngine()
-        _ = e.process(mod(127))
-        check(e.process(on(UInt8(60 + i))), [], "設定中の鍵盤は鳴らない")
-        check(e.transpose, want, "鍵盤\(i)")
-        _ = e.process(mod(0))
-        check(e.process(off(UInt8(60 + i))), [], "設定に使った鍵盤を後で離しても送らない")
-    }
+do { // 設定中も鍵盤は鳴り、移調は変わらない
+    var e = TransposeEngine()
+    _ = e.process(mod(127))
+    _ = e.process(bend(16383))
+    _ = e.process(bend(8192))
+    check(e.process(on(62)), [on(63)], "設定中も移調した音が鳴る")
+    check(e.process(off(62)), [off(63)], "設定中に離すと止まる")
+    check(e.transpose, 1, "鍵盤では移調が変わらない")
 }
 
 do { // 音が鳴りっぱなしにならないか
