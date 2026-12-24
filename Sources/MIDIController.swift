@@ -17,6 +17,8 @@ final class MIDIController: ObservableObject {
     @Published private(set) var connected: MIDIInput?
     @Published private(set) var transpose = 0
     @Published private(set) var isSetting = false
+    @Published private(set) var received = 0
+    @Published private(set) var sent = 0
     @Published private(set) var errorText: String?
     /// 0は「自動」。
     @Published var selectedID: Int32 {
@@ -32,6 +34,10 @@ final class MIDIController: ObservableObject {
     private var output = MIDIEndpointRef()
     private let lock = NSLock()
     private var engine = TransposeEngine()
+    /// 以下3つはlockで守る。画面の信号表示用。
+    private var receivedCount = 0
+    private var sentCount = 0
+    private var sendStatus: OSStatus = noErr
     private var activity: NSObjectProtocol?
 
     init() {
@@ -119,33 +125,39 @@ final class MIDIController: ObservableObject {
     /// CoreMIDIの専用スレッドから呼ばれる。
     private func receive(_ list: UnsafePointer<MIDIPacketList>) {
         lock.lock()
-        let before = (engine.transpose, engine.isSetting)
         for packet in list.unsafeSequence() {
             let bytes = [UInt8](packet.bytes())
             for message in splitMessages(bytes) {
+                receivedCount += 1
                 send(engine.process(message), at: packet.pointee.timeStamp)
             }
         }
-        let changed = before != (engine.transpose, engine.isSetting)
         lock.unlock()
-        if changed { DispatchQueue.main.async { self.publish() } }
+        DispatchQueue.main.async { self.publish() }
     }
 
     private func send(_ messages: [[UInt8]], at time: MIDITimeStamp = 0) {
         for message in messages {
             var list = MIDIPacketList()
-            let packet = MIDIPacketListInit(&list)
-            _ = MIDIPacketListAdd(&list, MemoryLayout<MIDIPacketList>.size, packet, time, message.count, message)
-            MIDIReceived(output, &list)
+            // 組み立てから送信まで、同じメモリ位置を使い続ける必要がある。
+            let status = withUnsafeMutablePointer(to: &list) { pointer -> OSStatus in
+                let packet = MIDIPacketListInit(pointer)
+                _ = MIDIPacketListAdd(pointer, MemoryLayout<MIDIPacketList>.size, packet, time, message.count, message)
+                return MIDIReceived(output, pointer)
+            }
+            if status == noErr { sentCount += 1 } else { sendStatus = status }
         }
     }
 
     private func publish() {
         lock.lock()
-        let state = (engine.transpose, engine.isSetting)
+        let state = (engine.transpose, engine.isSetting, receivedCount, sentCount, sendStatus)
         lock.unlock()
-        transpose = state.0
-        isSetting = state.1
+        if transpose != state.0 { transpose = state.0 }
+        if isSetting != state.1 { isSetting = state.1 }
+        if received != state.2 { received = state.2 }
+        if sent != state.3 { sent = state.3 }
+        if state.4 != noErr { fail("DAWへ送れませんでした", state.4) }
     }
 
     // MARK: - 画面とショートカットからの操作

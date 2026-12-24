@@ -86,6 +86,9 @@ struct ContentView: View {
                     midi.connected.map { "\($0.name) に接続中" } ?? "キーボードが見つかりません",
                     systemImage: midi.connected == nil ? "exclamationmark.triangle" : "checkmark.circle")
                     .foregroundColor(midi.connected == nil ? .orange : .secondary)
+                Text("受信 \(midi.received) ／ 送信 \(midi.sent)")
+                    .monospacedDigit()
+                    .foregroundColor(.secondary)
                 if let error = midi.errorText {
                     Text(error).foregroundColor(.red)
                 }
